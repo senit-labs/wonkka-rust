@@ -1,0 +1,22 @@
+[package]
+name = "wonkka"
+version = "1.1.0"
+edition = "2021"
+rust-version = "1.88"
+description = "The official client for the Wonkka API."
+license = "MIT"
+homepage = "https://wonkka.app/developers"
+documentation = "https://wonkka.app/developers"
+repository = "https://github.com/senit-labs/wonkka-rust"
+readme = "README.md"
+keywords = ["wonkka", "api", "sdk", "webhooks"]
+categories = ["api-bindings"]
+exclude = ["e2e.json", "sdk.json"]
+
+[dependencies]
+base64 = "0.23"
+hmac = "0.13"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
