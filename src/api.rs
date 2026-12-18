@@ -26,7 +26,7 @@ pub struct AccessCheck {
     pub location_id: String,
     /// Whether the door opens for them now.
     pub allowed: bool,
-    /// Why. `membership_current` lets them in. `no_subscription`: not a member. `access_not_included`: their plan does not cover visits. `membership_not_started`: it starts later. `expired_membership`: the paid period ended, even while the plan's days to pay still run. `benefit_exhausted`: no visits left. `inactive_subscription`: `past_due`, paused, cancelled, or held by a payment dispute. `customer_not_found`: nobody with that document or code. `ambiguous_document`: several customers share the document, so nobody is named. One of `membership_current`, `no_subscription`, `access_not_included`, `membership_not_started`, `expired_membership`, `benefit_exhausted`, `inactive_subscription`, `customer_not_found`, `ambiguous_document`.
+    /// Why. `membership_current` lets them in. `no_subscription`: not a member. `access_not_included`: their plan does not cover visits. `membership_not_started`: it starts later. `expired_membership`: the paid period ended, even while the plan's days to pay still run. `benefit_exhausted`: no visits left. `record_required`: the business asks for a record (a medical clearance, for example) they have not given or that expired. `inactive_subscription`: `past_due`, paused, cancelled, or held by a payment dispute. `customer_not_found`: nobody with that document or code. `ambiguous_document`: several customers share the document, so nobody is named. One of `membership_current`, `no_subscription`, `access_not_included`, `membership_not_started`, `expired_membership`, `benefit_exhausted`, `record_required`, `inactive_subscription`, `customer_not_found`, `ambiguous_document`.
     pub reason_code: String,
     /// Who it is. Null when nobody was found.
     pub customer: Option<AccessCheckCustomer>,
@@ -71,7 +71,7 @@ pub struct AccountWorkspace {
 pub struct AccountApiKey {
     pub id: String,
     pub name: String,
-    /// One of `locations:read`, `products:read`, `products:write`, `customers:read`, `customers:write`, `customers.notes:read`, `customers.notes:write`, `conversations:read`, `conversations:write`, `messages:read`, `surveys:read`, `assistant.knowledge:read`, `assistant.knowledge:write`, `orders:read`, `orders:write`, `bookings:read`, `bookings:write`, `services:write`, `classes:read`, `classes:write`, `memberships:read`, `memberships:write`, `work_orders:read`, `work_orders:write`, `access:read`, `access:write`, `payments:read`, `payments:write`, `refunds:write`, `invoices:read`, `events:read`, `webhooks:read`, `webhooks:write`.
+    /// One of `locations:read`, `products:read`, `products:write`, `customers:read`, `customers:write`, `customers.notes:read`, `customers.notes:write`, `records:read`, `records:write`, `conversations:read`, `conversations:write`, `messages:read`, `surveys:read`, `assistant.knowledge:read`, `assistant.knowledge:write`, `orders:read`, `orders:write`, `bookings:read`, `bookings:write`, `services:write`, `classes:read`, `classes:write`, `memberships:read`, `memberships:write`, `work_orders:read`, `work_orders:write`, `access:read`, `access:write`, `payments:read`, `payments:write`, `refunds:write`, `invoices:read`, `events:read`, `webhooks:read`, `webhooks:write`.
     pub scopes: Vec<String>,
     /// The only location the key reaches, or null when it reaches all.
     pub location_id: Option<String>,
@@ -86,7 +86,7 @@ pub struct Account {
     /// `test` for a `wk_test_` key: the sandbox, where no money moves and no real customer is written to. `live` for a `wk_live_` key. One of `live`, `test`.
     pub environment: String,
     pub workspace: AccountWorkspace,
-    /// What the workspace has switched on in the locations the key reaches. An endpoint of a module that is off answers with its `*.not_enabled` error. One of `reservations`, `rentals`, `classes`, `memberships`, `access`, `commerce`, `counter`, `work_orders`, `payments`, `staff`, `resources`, `analytics`, `advanced_catalog`, `satisfaction_surveys`, `automatic_printing`, `electronic_invoicing`.
+    /// What the workspace has switched on in the locations the key reaches. An endpoint of a module that is off answers with its `*.not_enabled` error. One of `reservations`, `rentals`, `classes`, `memberships`, `access`, `commerce`, `counter`, `work_orders`, `records`, `payments`, `staff`, `resources`, `analytics`, `advanced_catalog`, `satisfaction_surveys`, `automatic_printing`, `electronic_invoicing`.
     pub modules: Vec<String>,
     pub api_key: AccountApiKey,
 }
@@ -541,6 +541,9 @@ pub struct BookingCreate {
     pub external_id: Option<String>,
     /// Who books: the customer's `id`, or `ext:` followed by your `external_id`. Create the customer first with `PUT /customers/{id}`.
     pub customer_id: String,
+    /// Who comes, when it is not the customer who books, such as their son. The team sees the name on the booking, and the records the business asks for are that person's. The confirmation and the payment stay the customer's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attendee_name: Option<String>,
     pub service_id: String,
     /// When it starts, in ISO 8601.
     pub starts_at: String,
@@ -559,7 +562,7 @@ pub struct BookingCreate {
     /// How the customer pays ahead, one of the service's `payment_methods`. A booking with something to pay ahead (the service's `prepayment`, or the deposit the business asks of a customer who missed or moved bookings) then waits as `pending_payment`, and the customer gets the payment request on WhatsApp; one with nothing to pay ahead is confirmed, at that way's price. Left out, the customer pays at the place and the booking is confirmed, but only when nothing has to be paid ahead: a booking that has to be is refused with `booking.rejected`, so leaving this out never skips a prepayment. Where the location takes no payment ahead (the service's `payment_methods` is empty), such a booking is made as `pending_payment` and waits for its payment, which `GET /payments` lists, to be confirmed with `POST /payments/{id}/confirm`. One of `online`, `online_transfer`, `bank_transfer`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub payment_method: Option<String>,
-    /// For a system the team operates, such as the front desk's: `true` books as the team would in the panel. The minimum notice and the booking window, which bind only what customers book on their own, are not applied; the deposit asked of a customer who missed or moved bookings is not asked; and `payment_method` can be left out of a booking whose service has a `prepayment`: the customer pays at the place, and the booking waits as `pending_payment` until its payment, which `GET /payments` lists, is confirmed with `POST /payments/{id}/confirm`, as when the team picks paying at the place. The panel has no way to confirm such a booking unpaid, so neither does this. Left out, `false`.
+    /// For a system the team operates, such as the front desk's: `true` books as the team would in the panel. The minimum notice, the booking window and the records the business requires before booking, which bind only what customers book on their own, are not applied; the deposit asked of a customer who missed or moved bookings is not asked; and `payment_method` can be left out of a booking whose service has a `prepayment`: the customer pays at the place, and the booking waits as `pending_payment` until its payment, which `GET /payments` lists, is confirmed with `POST /payments/{id}/confirm`, as when the team picks paying at the place. The panel has no way to confirm such a booking unpaid, so neither does this. Left out, `false`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub override_rules: Option<bool>,
 }
@@ -634,6 +637,109 @@ pub struct BookingPayment {
     /// Whether the customer gets the receipt on WhatsApp. Left out, the business's own rule decides.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notify_customer: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BookingRepeatDatesItem {
+    /// A moment in UTC, in ISO 8601.
+    pub starts_at: String,
+    /// `booked` carries its `booking`; `unavailable` was not booked, and `detail` says why. One of `booked`, `unavailable`.
+    pub status: String,
+    pub booking: Option<Booking>,
+    pub detail: Option<String>,
+}
+
+/// A booking repeated on other dates, date by date.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BookingRepeat {
+    /// Always `booking_repeat`.
+    pub object: String,
+    /// The booking repeated.
+    pub booking_id: String,
+    /// Each date asked for, in order.
+    pub dates: Vec<BookingRepeatDatesItem>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BookingRepeatCreate {
+    /// For a series: how often it comes back after the booking, always at the same local time. `week` and `two_weeks` keep its weekday; `month` its day of the month, or the last one of a shorter month. Send it with `count`, or send `starts_at` instead. One of `week`, `two_weeks`, `month`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub every: Option<String>,
+    /// With `every`: how many bookings to add, the one that is repeated aside. Dates that already passed are skipped, so an old booking repeats from the next date on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub count: Option<i64>,
+    /// To book it again at times of your choice, in ISO 8601: one to duplicate the booking, several for dates with no fixed interval. Send it instead of `every` and `count`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub starts_at: Option<Vec<String>>,
+    /// Who attends the copies. Left out, the same person.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub professional_id: Option<String>,
+    /// The unit the copies take. Left out, the same one when the customer chooses the unit of that service, or the first free one when they do not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resource_id: Option<String>,
+    /// For a system the team operates: `true` books as the team would in the panel, as in `POST /bookings`. The minimum notice, the booking window and the records the business requires are not applied. Left out, `false`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub override_rules: Option<bool>,
+    /// What to do with a date that cannot be booked. Left out or `false`, none is booked and the error's `issues` say which dates and why; `true` books the others and marks that one `unavailable`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skip_unavailable: Option<bool>,
+    /// How the customer pays each copy ahead, as in `POST /bookings`: each one with something to pay ahead waits as `pending_payment` with a payment request of its own. One of `online`, `online_transfer`, `bank_transfer`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payment_method: Option<String>,
+    /// Your own id for the repetition. Each booking gets it as its `external_id`, followed by `:` and its local start (`SERIE-12:2026-12-08T12:00`), so sending the same dates again answers with the bookings already made.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub external_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BookingRepeatPreviewDatesItem {
+    /// A moment in UTC, in ISO 8601.
+    pub starts_at: String,
+    /// A moment in UTC, in ISO 8601.
+    pub ends_at: String,
+    /// Whether the booking can be repeated then.
+    pub available: bool,
+    /// Why it cannot: the time is taken, outside the hours or beyond what customers may book. Null when it can.
+    pub detail: Option<String>,
+}
+
+/// The dates a booking can be repeated on. Nothing is booked.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BookingRepeatPreview {
+    /// Always `booking_repeat_preview`.
+    pub object: String,
+    /// The booking repeated.
+    pub booking_id: String,
+    /// Each date asked for, in order.
+    pub dates: Vec<BookingRepeatPreviewDatesItem>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BookingRepeatPreviewCreate {
+    /// For a series: how often it comes back after the booking, always at the same local time. `week` and `two_weeks` keep its weekday; `month` its day of the month, or the last one of a shorter month. Send it with `count`, or send `starts_at` instead. One of `week`, `two_weeks`, `month`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub every: Option<String>,
+    /// With `every`: how many bookings to add, the one that is repeated aside. Dates that already passed are skipped, so an old booking repeats from the next date on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub count: Option<i64>,
+    /// To book it again at times of your choice, in ISO 8601: one to duplicate the booking, several for dates with no fixed interval. Send it instead of `every` and `count`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub starts_at: Option<Vec<String>>,
+    /// Who attends the copies. Left out, the same person.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub professional_id: Option<String>,
+    /// The unit the copies take. Left out, the same one when the customer chooses the unit of that service, or the first free one when they do not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resource_id: Option<String>,
+    /// For a system the team operates: `true` books as the team would in the panel, as in `POST /bookings`. The minimum notice, the booking window and the records the business requires are not applied. Left out, `false`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub override_rules: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1350,6 +1456,122 @@ pub struct CustomerNotesWrite {
     pub notes: Option<String>,
 }
 
+/// Whose it is. Their name and phone are read from `GET /customers/{id}`, with its own scope.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomerRecordCustomer {
+    pub id: String,
+    pub external_id: Option<String>,
+}
+
+/// The record type.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomerRecordType {
+    pub id: String,
+    /// What the business calls it. Null when the type is `restricted`.
+    pub name: Option<String>,
+    /// Whether only some of the team may read its records. Its name then stays out of the API.
+    pub restricted: bool,
+}
+
+/// That a customer has a record: which, from when and until when. What it says, its files and its signature are never part of the API.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomerRecord {
+    pub id: String,
+    /// Always `customer_record`.
+    pub object: String,
+    pub location_id: String,
+    /// Whose it is. Their name and phone are read from `GET /customers/{id}`, with its own scope.
+    pub customer: CustomerRecordCustomer,
+    /// Who it is about, when it is someone the customer books for, such as their son. Null: the customer themselves.
+    pub attendee_name: Option<String>,
+    /// The record type.
+    pub r#type: CustomerRecordType,
+    /// The visit it was written for, when there is one.
+    pub booking_id: Option<String>,
+    /// One of `valid`, `expiring`, `expired`.
+    pub standing: String,
+    /// Whether it was signed. A signed record never changes.
+    pub signed: bool,
+    /// Whether the customer filled it in from a link.
+    pub filled_by_customer: bool,
+    /// The date on the record.
+    pub recorded_at: String,
+    /// When it stops being valid. Null: never.
+    pub expires_at: Option<String>,
+    /// A moment in UTC, in ISO 8601.
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomerRecordList {
+    /// Always `list`.
+    pub object: String,
+    pub data: Vec<CustomerRecord>,
+    /// Send it as `cursor` to read the next page. Null on the last page.
+    pub next_cursor: Option<String>,
+}
+
+impl Page for CustomerRecordList {
+    type Item = CustomerRecord;
+
+    fn into_page(self) -> (Vec<CustomerRecord>, Option<String>) {
+        (self.data, self.next_cursor)
+    }
+}
+
+/// The record type.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomerRecordStandingTypesItemType {
+    pub id: String,
+    /// What the business calls it. Null when the type is `restricted`.
+    pub name: Option<String>,
+    /// Whether only some of the team may read its records. Its name then stays out of the API.
+    pub restricted: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomerRecordStandingTypesItemOpenRequest {
+    pub id: String,
+    /// A moment in UTC, in ISO 8601.
+    pub created_at: String,
+    /// A moment in UTC, in ISO 8601.
+    pub expires_at: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomerRecordStandingTypesItem {
+    /// The record type.
+    pub r#type: CustomerRecordStandingTypesItemType,
+    /// Whether a booking or the door asks for it.
+    pub required: bool,
+    /// `missing`: never given. `valid`. `expiring`: valid, with 15 days or less left. `expired`. Null for a type written on each visit, which nobody owes. One of `missing`, `valid`, `expiring`, `expired`.
+    pub standing: Option<String>,
+    /// When the one that lasts longest stops being valid, or stopped. Null when there is none or it never expires.
+    pub expires_at: Option<String>,
+    /// The link the customer has and did not answer yet, if any. `POST /record-requests` gives its `url` again.
+    pub open_request: Option<CustomerRecordStandingTypesItemOpenRequest>,
+}
+
+/// How a customer stands with each record the business keeps.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomerRecordStanding {
+    /// Always `customer_record_standing`.
+    pub object: String,
+    pub customer_id: String,
+    /// Who it is about, when it is someone the customer books for, such as their son. Null: the customer themselves.
+    pub attendee_name: Option<String>,
+    pub location_id: String,
+    pub types: Vec<CustomerRecordStandingTypesItem>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CustomerWriteDocument {
@@ -1825,7 +2047,7 @@ pub struct ErrorIssuesItem {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ErrorBody {
-    /// A stable identifier for the error. Branch on this, never on `message`. One of `auth.missing_key`, `auth.invalid_key`, `auth.revoked_key`, `auth.expired_key`, `auth.invalid_token`, `auth.insufficient_scope`, `location.required`, `location.not_found`, `location.forbidden`, `product.not_found`, `product.cannot_delete`, `product.stock_not_counted`, `product.stock_out_of_range`, `product_option.rejected`, `advanced_catalog.required`, `discount_code.rejected`, `order.undo_expired`, `order.cannot_reschedule`, `order.cannot_delay`, `order.not_found`, `booking.rejected`, `booking.cannot_cancel`, `booking.cannot_reschedule`, `booking.attendance_rejected`, `professional.not_found`, `block.not_found`, `block.rejected`, `hours_change.not_found`, `hours_change.rejected`, `bookings.not_enabled`, `service.not_found`, `class.not_found`, `enrollment.not_found`, `gift_card.not_found`, `gift_card.rejected`, `membership.not_found`, `enrollment.rejected`, `enrollment.cannot_cancel`, `classes.not_enabled`, `membership.rejected`, `membership.cannot_cancel`, `work_orders.not_enabled`, `work_order.not_found`, `work_order.rejected`, `work_order.stale`, `work_order.payment_rejected`, `work_order_item.not_found`, `work_order_stage.not_found`, `asset.not_found`, `asset.rejected`, `memberships.not_enabled`, `membership.cannot_pause`, `membership.cannot_resume`, `membership.cannot_renew`, `membership.schedule_rejected`, `membership.benefit_rejected`, `class.cannot_cancel`, `enrollment.cannot_move`, `enrollment.attendance_rejected`, `access.not_enabled`, `access_check.not_found`, `check_in.rejected`, `booking.not_found`, `order.cannot_move`, `order.changed`, `order.rejected`, `order.cannot_change`, `order.payment_rejected`, `payments.not_enabled`, `api_key.owner_missing`, `webhook.invalid_url`, `webhook_endpoint.not_found`, `webhook_endpoint.limit_reached`, `webhook_endpoint.disabled`, `webhook_delivery.not_found`, `webhook_delivery.already_delivered`, `webhook_delivery.in_progress`, `quote.not_found`, `payment.not_found`, `payment.rejected`, `booking.payment_rejected`, `enrollment.payment_rejected`, `live_charge.not_found`, `live_charge.rejected`, `refund.not_found`, `refund.rejected`, `dispute.not_found`, `membership.coupon_rejected`, `invoice.not_found`, `customer.not_found`, `customer.phone_taken`, `customer.document_taken`, `customer.identity_conflict`, `conversation.not_found`, `conversations.not_available`, `conversation.window_closed`, `conversation.held_by_other`, `conversation.send_failed`, `conversation.rejected`, `commerce.not_enabled`, `counter.not_enabled`, `cash_shift.not_found`, `option_answer.not_found`, `request.invalid`, `request.invalid_json`, `request.unsupported_media_type`, `request.too_large`, `request.invalid_cursor`, `request.not_found`, `request.method_not_allowed`, `idempotency.invalid_key`, `idempotency.key_reused`, `idempotency.in_progress`, `rate_limit.exceeded`, `server.error`.
+    /// A stable identifier for the error. Branch on this, never on `message`. One of `auth.missing_key`, `auth.invalid_key`, `auth.revoked_key`, `auth.expired_key`, `auth.invalid_token`, `auth.insufficient_scope`, `location.required`, `location.not_found`, `location.forbidden`, `product.not_found`, `product.cannot_delete`, `product.stock_not_counted`, `product.stock_out_of_range`, `product_option.rejected`, `advanced_catalog.required`, `discount_code.rejected`, `order.undo_expired`, `order.cannot_reschedule`, `order.cannot_delay`, `order.not_found`, `booking.rejected`, `booking.cannot_cancel`, `booking.cannot_reschedule`, `booking.attendance_rejected`, `professional.not_found`, `block.not_found`, `block.rejected`, `hours_change.not_found`, `hours_change.rejected`, `bookings.not_enabled`, `service.not_found`, `class.not_found`, `enrollment.not_found`, `gift_card.not_found`, `gift_card.rejected`, `membership.not_found`, `enrollment.rejected`, `enrollment.cannot_cancel`, `classes.not_enabled`, `membership.rejected`, `membership.cannot_cancel`, `work_orders.not_enabled`, `work_order.not_found`, `work_order.rejected`, `work_order.stale`, `work_order.payment_rejected`, `work_order_item.not_found`, `work_order_stage.not_found`, `asset.not_found`, `asset.rejected`, `memberships.not_enabled`, `membership.cannot_pause`, `membership.cannot_resume`, `membership.cannot_renew`, `membership.schedule_rejected`, `membership.benefit_rejected`, `class.cannot_cancel`, `enrollment.cannot_move`, `enrollment.attendance_rejected`, `records.not_enabled`, `record_type.not_found`, `record_request.not_found`, `record_request.rejected`, `access.not_enabled`, `access_check.not_found`, `check_in.rejected`, `booking.not_found`, `order.cannot_move`, `order.changed`, `order.rejected`, `order.cannot_change`, `order.payment_rejected`, `payments.not_enabled`, `api_key.owner_missing`, `webhook.invalid_url`, `webhook_endpoint.not_found`, `webhook_endpoint.limit_reached`, `webhook_endpoint.disabled`, `webhook_delivery.not_found`, `webhook_delivery.already_delivered`, `webhook_delivery.in_progress`, `quote.not_found`, `payment.not_found`, `payment.rejected`, `booking.payment_rejected`, `enrollment.payment_rejected`, `live_charge.not_found`, `live_charge.rejected`, `refund.not_found`, `refund.rejected`, `dispute.not_found`, `membership.coupon_rejected`, `invoice.not_found`, `customer.not_found`, `customer.phone_taken`, `customer.document_taken`, `customer.identity_conflict`, `conversation.not_found`, `conversations.not_available`, `conversation.window_closed`, `conversation.held_by_other`, `conversation.send_failed`, `conversation.rejected`, `commerce.not_enabled`, `counter.not_enabled`, `cash_shift.not_found`, `option_answer.not_found`, `request.invalid`, `request.invalid_json`, `request.unsupported_media_type`, `request.too_large`, `request.invalid_cursor`, `request.not_found`, `request.method_not_allowed`, `idempotency.invalid_key`, `idempotency.key_reused`, `idempotency.in_progress`, `rate_limit.exceeded`, `server.error`.
     pub code: String,
     /// What went wrong and how to fix it, for a developer.
     pub message: String,
@@ -1843,11 +2065,11 @@ pub struct Event {
     pub id: String,
     /// Always `event`.
     pub object: String,
-    /// One of `order.created`, `order.updated`, `order.overdue`, `order_intake.updated`, `product.created`, `product.updated`, `product.deleted`, `product.stock_changed`, `booking.created`, `booking.updated`, `class_session.created`, `class_session.updated`, `enrollment.created`, `enrollment.updated`, `enrollment.waitlist_offered`, `membership.created`, `membership.updated`, `membership.payment_due`, `membership.payment_paid`, `membership.expired`, `membership.plan_change_requested`, `membership.renewal_requested`, `check_in.created`, `work_order.created`, `work_order.updated`, `asset.created`, `asset.updated`, `service.created`, `service.updated`, `professional.created`, `professional.updated`, `block.created`, `block.deleted`, `customer.created`, `customer.updated`, `conversation.handoff_requested`, `conversation.resolved`, `message.received`, `survey.responded`, `payment.created`, `payment.paid`, `payment.failed`, `payment.expired`, `payment.canceled`, `payment.refunded`, `payment.review_required`, `payment.disputed`, `invoice.issued`, `credit_note.issued`.
+    /// One of `order.created`, `order.updated`, `order.overdue`, `order_intake.updated`, `product.created`, `product.updated`, `product.deleted`, `product.stock_changed`, `booking.created`, `booking.updated`, `class_session.created`, `class_session.updated`, `enrollment.created`, `enrollment.updated`, `enrollment.waitlist_offered`, `membership.created`, `membership.updated`, `membership.payment_due`, `membership.payment_paid`, `membership.expired`, `membership.plan_change_requested`, `membership.renewal_requested`, `check_in.created`, `work_order.created`, `work_order.updated`, `asset.created`, `asset.updated`, `service.created`, `service.updated`, `professional.created`, `professional.updated`, `block.created`, `block.deleted`, `customer.created`, `customer.updated`, `record.completed`, `conversation.handoff_requested`, `conversation.resolved`, `message.received`, `survey.responded`, `payment.created`, `payment.paid`, `payment.failed`, `payment.expired`, `payment.canceled`, `payment.refunded`, `payment.review_required`, `payment.disputed`, `invoice.issued`, `credit_note.issued`.
     pub r#type: String,
     /// A moment in UTC, in ISO 8601.
     pub created_at: String,
-    /// What the event is about as it is now, told apart by its `object`: an order, a location's order settings, a product, a booking, a service, a professional, a block, a class session, an enrollment, a membership, a check-in, a customer, a conversation, a message, a survey response, a payment, an invoice, a work order or an asset (a credit note is an invoice with `kind: credit_note`). Null when it no longer exists, except a removed block, which is sent as it was, and a deleted product, which is sent as its `id` with `deleted: true`.
+    /// What the event is about as it is now, told apart by its `object`: an order, a location's order settings, a product, a booking, a service, a professional, a block, a class session, an enrollment, a membership, a check-in, a customer, a customer record, a conversation, a message, a survey response, a payment, an invoice, a work order or an asset (a credit note is an invoice with `kind: credit_note`). Null when it no longer exists, except a removed block, which is sent as it was, and a deleted product, which is sent as its `id` with `deleted: true`.
     pub data: Option<Value>,
 }
 
@@ -2201,7 +2423,7 @@ pub struct Location {
     pub payment_methods: Vec<String>,
     /// How long a customer has to pay ahead for a booking, a class or an order before what was held for them is freed. Null when the location does not collect payments.
     pub payment_window_minutes: Option<i64>,
-    /// What the location has switched on that the owner's plan includes. An endpoint of a module that is off here answers with its `*.not_enabled` error. One of `reservations`, `rentals`, `classes`, `memberships`, `access`, `commerce`, `counter`, `work_orders`, `payments`, `staff`, `resources`, `analytics`, `advanced_catalog`, `satisfaction_surveys`, `automatic_printing`, `electronic_invoicing`.
+    /// What the location has switched on that the owner's plan includes. An endpoint of a module that is off here answers with its `*.not_enabled` error. One of `reservations`, `rentals`, `classes`, `memberships`, `access`, `commerce`, `counter`, `work_orders`, `records`, `payments`, `staff`, `resources`, `analytics`, `advanced_catalog`, `satisfaction_surveys`, `automatic_printing`, `electronic_invoicing`.
     pub modules: Vec<String>,
     /// A moment in UTC, in ISO 8601.
     pub created_at: String,
@@ -4010,6 +4232,122 @@ impl Page for QuoteList {
     }
 }
 
+/// Whose it is. Their name and phone are read from `GET /customers/{id}`, with its own scope.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RecordRequestCustomer {
+    pub id: String,
+    pub external_id: Option<String>,
+}
+
+/// The record type.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RecordRequestType {
+    pub id: String,
+    /// What the business calls it. Null when the type is `restricted`.
+    pub name: Option<String>,
+    /// Whether only some of the team may read its records. Its name then stays out of the API.
+    pub restricted: bool,
+}
+
+/// A link a customer fills in a record from.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RecordRequest {
+    pub id: String,
+    /// Always `record_request`.
+    pub object: String,
+    pub location_id: String,
+    /// Whose it is. Their name and phone are read from `GET /customers/{id}`, with its own scope.
+    pub customer: RecordRequestCustomer,
+    /// Who it is about, when it is someone the customer books for, such as their son. Null: the customer themselves.
+    pub attendee_name: Option<String>,
+    /// The record type.
+    pub r#type: RecordRequestType,
+    pub booking_id: Option<String>,
+    /// `open` waits for the customer; `completed` was answered; `expired` ran past `expires_at`; `canceled` was called off. One of `open`, `completed`, `expired`, `canceled`.
+    pub status: String,
+    /// The page where the customer fills in and signs the record. Whoever has it can answer for them: give it to the customer alone. Null once it is not `open`.
+    pub url: Option<String>,
+    /// With `send`: `queued` is on its way on WhatsApp; `not_sent` could not go (the customer has no WhatsApp here or opted out, or the business turned that message off), so give them the `url` yourself. Null when it was not asked to be sent. One of `queued`, `not_sent`.
+    pub delivery: Option<String>,
+    /// A moment in UTC, in ISO 8601.
+    pub expires_at: String,
+    /// A moment in UTC, in ISO 8601.
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RecordRequestCreate {
+    /// Who is asked: the customer's `id`, or `ext:` followed by your `external_id`.
+    pub customer_id: String,
+    /// Which record, from `GET /record-types`: one whose `customer_fills` is true.
+    pub record_type_id: String,
+    /// The customer's booking it is for, by its `id` or `ext:` and your `external_id`. The record then shows with that visit. When the booking is for someone else (`attendee_name`), the record asked for is theirs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub booking_id: Option<String>,
+    /// Whose record it is, when it is someone the customer books for and there is no booking to say so. Leave it out with `booking_id`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attendee_name: Option<String>,
+    /// Whether Wonkka sends the link to the customer on WhatsApp. Left out or `false`, nothing is sent and `url` is yours to give them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub send: Option<bool>,
+}
+
+/// A kind of record the business keeps about its customers, with its rules. Its document and fields are not part of the API.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RecordType {
+    pub id: String,
+    /// Always `record_type`.
+    pub object: String,
+    pub location_id: String,
+    /// What the business calls it. Null when the type is `restricted`: the panel shows which one has this `id`.
+    pub name: Option<String>,
+    /// Whether only some of the team may read its records (managers, or who wrote each one). Its name and its records stay out of the API; whether a customer has it does not.
+    pub restricted: bool,
+    /// `once`: one in force per customer, such as a medical clearance. `visit`: an entry per visit, which is never asked for and never expires. One of `once`, `visit`.
+    pub frequency: String,
+    /// Whether the customer fills it in from a link, which is what `POST /record-requests` gives. Otherwise only the team does, in the panel.
+    pub customer_fills: bool,
+    /// `never` expires; `months` after its date (`validity_months`); or on the `date` written on each record. One of `never`, `months`, `date`.
+    pub expiry: String,
+    /// How long it is valid, when `expiry` is `months`.
+    pub validity_months: Option<i64>,
+    /// Whether the customer is asked for a new one on WhatsApp before it expires.
+    pub reminds_expiry: bool,
+    /// What a booking does when the customer has none in force. `ask` sends them the link after booking. `require` refuses what the customer books on their own until it is complete, with the assistant or with `POST /bookings` (`booking.rejected`); the team still can, and so does `override_rules`. An enrollment made with `POST /enrollments` is the team's, and is not stopped. One of `none`, `ask`, `require`.
+    pub booking_rule: String,
+    /// The services `booking_rule` is about. Null: every service, or no rule.
+    pub booking_service_ids: Option<Vec<String>>,
+    /// `block`: the door does not let in who has none in force (`record_required` in an access check). One of `none`, `block`.
+    pub access_rule: String,
+    /// A moment in UTC, in ISO 8601.
+    pub created_at: String,
+    /// A moment in UTC, in ISO 8601.
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RecordTypeList {
+    /// Always `list`.
+    pub object: String,
+    pub data: Vec<RecordType>,
+    /// Send it as `cursor` to read the next page. Null on the last page.
+    pub next_cursor: Option<String>,
+}
+
+impl Page for RecordTypeList {
+    type Item = RecordType;
+
+    fn into_page(self) -> (Vec<RecordType>, Option<String>) {
+        (self.data, self.next_cursor)
+    }
+}
+
 /// Money of a payment that goes back to the customer.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -4450,7 +4788,7 @@ pub struct WebhookEndpoint {
     pub object: String,
     pub name: String,
     pub url: String,
-    /// The event types it hears about. Empty, for an endpoint made in the panel, is every event except `message.received`. One of `order.created`, `order.updated`, `order.overdue`, `order_intake.updated`, `product.created`, `product.updated`, `product.deleted`, `product.stock_changed`, `booking.created`, `booking.updated`, `class_session.created`, `class_session.updated`, `enrollment.created`, `enrollment.updated`, `enrollment.waitlist_offered`, `membership.created`, `membership.updated`, `membership.payment_due`, `membership.payment_paid`, `membership.expired`, `membership.plan_change_requested`, `membership.renewal_requested`, `check_in.created`, `work_order.created`, `work_order.updated`, `asset.created`, `asset.updated`, `service.created`, `service.updated`, `professional.created`, `professional.updated`, `block.created`, `block.deleted`, `customer.created`, `customer.updated`, `conversation.handoff_requested`, `conversation.resolved`, `message.received`, `survey.responded`, `payment.created`, `payment.paid`, `payment.failed`, `payment.expired`, `payment.canceled`, `payment.refunded`, `payment.review_required`, `payment.disputed`, `invoice.issued`, `credit_note.issued`.
+    /// The event types it hears about. Empty, for an endpoint made in the panel, is every event except `message.received` and `record.completed`. One of `order.created`, `order.updated`, `order.overdue`, `order_intake.updated`, `product.created`, `product.updated`, `product.deleted`, `product.stock_changed`, `booking.created`, `booking.updated`, `class_session.created`, `class_session.updated`, `enrollment.created`, `enrollment.updated`, `enrollment.waitlist_offered`, `membership.created`, `membership.updated`, `membership.payment_due`, `membership.payment_paid`, `membership.expired`, `membership.plan_change_requested`, `membership.renewal_requested`, `check_in.created`, `work_order.created`, `work_order.updated`, `asset.created`, `asset.updated`, `service.created`, `service.updated`, `professional.created`, `professional.updated`, `block.created`, `block.deleted`, `customer.created`, `customer.updated`, `record.completed`, `conversation.handoff_requested`, `conversation.resolved`, `message.received`, `survey.responded`, `payment.created`, `payment.paid`, `payment.failed`, `payment.expired`, `payment.canceled`, `payment.refunded`, `payment.review_required`, `payment.disputed`, `invoice.issued`, `credit_note.issued`.
     pub events: Vec<String>,
     /// The location it is held to when a key held to one location made it: it then hears only that location's events and workspace-level ones. Null: every location.
     pub location_id: Option<String>,
@@ -4469,7 +4807,7 @@ pub struct WebhookEndpointCreate {
     pub name: String,
     /// A public `https` address of yours.
     pub url: String,
-    /// The event types it hears about. The key must be able to read each one: an event needs the read scope of what it is about, and naming one the key cannot read answers `auth.insufficient_scope`. Empty is every event the key may read, written out in the answer's `events`, except `message.received`, which has to be named. One of `order.created`, `order.updated`, `order.overdue`, `order_intake.updated`, `product.created`, `product.updated`, `product.deleted`, `product.stock_changed`, `booking.created`, `booking.updated`, `class_session.created`, `class_session.updated`, `enrollment.created`, `enrollment.updated`, `enrollment.waitlist_offered`, `membership.created`, `membership.updated`, `membership.payment_due`, `membership.payment_paid`, `membership.expired`, `membership.plan_change_requested`, `membership.renewal_requested`, `check_in.created`, `work_order.created`, `work_order.updated`, `asset.created`, `asset.updated`, `service.created`, `service.updated`, `professional.created`, `professional.updated`, `block.created`, `block.deleted`, `customer.created`, `customer.updated`, `conversation.handoff_requested`, `conversation.resolved`, `message.received`, `survey.responded`, `payment.created`, `payment.paid`, `payment.failed`, `payment.expired`, `payment.canceled`, `payment.refunded`, `payment.review_required`, `payment.disputed`, `invoice.issued`, `credit_note.issued`.
+    /// The event types it hears about. The key must be able to read each one: an event needs the read scope of what it is about, and naming one the key cannot read answers `auth.insufficient_scope`. Empty is every event the key may read, written out in the answer's `events`, except `message.received` and `record.completed`, which have to be named. One of `order.created`, `order.updated`, `order.overdue`, `order_intake.updated`, `product.created`, `product.updated`, `product.deleted`, `product.stock_changed`, `booking.created`, `booking.updated`, `class_session.created`, `class_session.updated`, `enrollment.created`, `enrollment.updated`, `enrollment.waitlist_offered`, `membership.created`, `membership.updated`, `membership.payment_due`, `membership.payment_paid`, `membership.expired`, `membership.plan_change_requested`, `membership.renewal_requested`, `check_in.created`, `work_order.created`, `work_order.updated`, `asset.created`, `asset.updated`, `service.created`, `service.updated`, `professional.created`, `professional.updated`, `block.created`, `block.deleted`, `customer.created`, `customer.updated`, `record.completed`, `conversation.handoff_requested`, `conversation.resolved`, `message.received`, `survey.responded`, `payment.created`, `payment.paid`, `payment.failed`, `payment.expired`, `payment.canceled`, `payment.refunded`, `payment.review_required`, `payment.disputed`, `invoice.issued`, `credit_note.issued`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub events: Option<Vec<String>>,
 }
@@ -4483,7 +4821,7 @@ pub struct WebhookEndpointCreated {
     pub object: String,
     pub name: String,
     pub url: String,
-    /// The event types it hears about. Empty, for an endpoint made in the panel, is every event except `message.received`. One of `order.created`, `order.updated`, `order.overdue`, `order_intake.updated`, `product.created`, `product.updated`, `product.deleted`, `product.stock_changed`, `booking.created`, `booking.updated`, `class_session.created`, `class_session.updated`, `enrollment.created`, `enrollment.updated`, `enrollment.waitlist_offered`, `membership.created`, `membership.updated`, `membership.payment_due`, `membership.payment_paid`, `membership.expired`, `membership.plan_change_requested`, `membership.renewal_requested`, `check_in.created`, `work_order.created`, `work_order.updated`, `asset.created`, `asset.updated`, `service.created`, `service.updated`, `professional.created`, `professional.updated`, `block.created`, `block.deleted`, `customer.created`, `customer.updated`, `conversation.handoff_requested`, `conversation.resolved`, `message.received`, `survey.responded`, `payment.created`, `payment.paid`, `payment.failed`, `payment.expired`, `payment.canceled`, `payment.refunded`, `payment.review_required`, `payment.disputed`, `invoice.issued`, `credit_note.issued`.
+    /// The event types it hears about. Empty, for an endpoint made in the panel, is every event except `message.received` and `record.completed`. One of `order.created`, `order.updated`, `order.overdue`, `order_intake.updated`, `product.created`, `product.updated`, `product.deleted`, `product.stock_changed`, `booking.created`, `booking.updated`, `class_session.created`, `class_session.updated`, `enrollment.created`, `enrollment.updated`, `enrollment.waitlist_offered`, `membership.created`, `membership.updated`, `membership.payment_due`, `membership.payment_paid`, `membership.expired`, `membership.plan_change_requested`, `membership.renewal_requested`, `check_in.created`, `work_order.created`, `work_order.updated`, `asset.created`, `asset.updated`, `service.created`, `service.updated`, `professional.created`, `professional.updated`, `block.created`, `block.deleted`, `customer.created`, `customer.updated`, `record.completed`, `conversation.handoff_requested`, `conversation.resolved`, `message.received`, `survey.responded`, `payment.created`, `payment.paid`, `payment.failed`, `payment.expired`, `payment.canceled`, `payment.refunded`, `payment.review_required`, `payment.disputed`, `invoice.issued`, `credit_note.issued`.
     pub events: Vec<String>,
     /// The location it is held to when a key held to one location made it: it then hears only that location's events and workspace-level ones. Null: every location.
     pub location_id: Option<String>,
@@ -4530,7 +4868,7 @@ pub struct WebhookEndpointUpdate {
     /// `false` switches it off; `true` switches it back on with a clean record.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
-    /// The event types it hears about. The key must be able to read each one: an event needs the read scope of what it is about, and naming one the key cannot read answers `auth.insufficient_scope`. Empty is every event the key may read, written out in the answer's `events`, except `message.received`, which has to be named. One of `order.created`, `order.updated`, `order.overdue`, `order_intake.updated`, `product.created`, `product.updated`, `product.deleted`, `product.stock_changed`, `booking.created`, `booking.updated`, `class_session.created`, `class_session.updated`, `enrollment.created`, `enrollment.updated`, `enrollment.waitlist_offered`, `membership.created`, `membership.updated`, `membership.payment_due`, `membership.payment_paid`, `membership.expired`, `membership.plan_change_requested`, `membership.renewal_requested`, `check_in.created`, `work_order.created`, `work_order.updated`, `asset.created`, `asset.updated`, `service.created`, `service.updated`, `professional.created`, `professional.updated`, `block.created`, `block.deleted`, `customer.created`, `customer.updated`, `conversation.handoff_requested`, `conversation.resolved`, `message.received`, `survey.responded`, `payment.created`, `payment.paid`, `payment.failed`, `payment.expired`, `payment.canceled`, `payment.refunded`, `payment.review_required`, `payment.disputed`, `invoice.issued`, `credit_note.issued`.
+    /// The event types it hears about. The key must be able to read each one: an event needs the read scope of what it is about, and naming one the key cannot read answers `auth.insufficient_scope`. Empty is every event the key may read, written out in the answer's `events`, except `message.received` and `record.completed`, which have to be named. One of `order.created`, `order.updated`, `order.overdue`, `order_intake.updated`, `product.created`, `product.updated`, `product.deleted`, `product.stock_changed`, `booking.created`, `booking.updated`, `class_session.created`, `class_session.updated`, `enrollment.created`, `enrollment.updated`, `enrollment.waitlist_offered`, `membership.created`, `membership.updated`, `membership.payment_due`, `membership.payment_paid`, `membership.expired`, `membership.plan_change_requested`, `membership.renewal_requested`, `check_in.created`, `work_order.created`, `work_order.updated`, `asset.created`, `asset.updated`, `service.created`, `service.updated`, `professional.created`, `professional.updated`, `block.created`, `block.deleted`, `customer.created`, `customer.updated`, `record.completed`, `conversation.handoff_requested`, `conversation.resolved`, `message.received`, `survey.responded`, `payment.created`, `payment.paid`, `payment.failed`, `payment.expired`, `payment.canceled`, `payment.refunded`, `payment.review_required`, `payment.disputed`, `invoice.issued`, `credit_note.issued`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub events: Option<Vec<String>>,
 }
@@ -4880,6 +5218,10 @@ pub struct CancelGiftCardBody {}
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+pub struct CancelRecordRequestBody {}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct HoldConversationBody {}
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -5078,6 +5420,36 @@ pub struct CustomersSyncParams {
 /// The query of `customers().retrieve_insights`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CustomersRetrieveInsightsParams {
+    pub location_id: Option<String>,
+}
+
+/// The query of `records().list_types`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RecordsListTypesParams {
+    pub limit: Option<i64>,
+    pub cursor: Option<String>,
+    pub location_id: Option<String>,
+}
+
+/// The query of `records().retrieve_customer_standing`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RecordsRetrieveCustomerStandingParams {
+    pub location_id: Option<String>,
+    pub attendee_name: Option<String>,
+}
+
+/// The query of `records().list_customer`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RecordsListCustomerParams {
+    pub limit: Option<i64>,
+    pub cursor: Option<String>,
+    pub location_id: Option<String>,
+    pub record_type_id: Option<String>,
+}
+
+/// The query of `records().create_request`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RecordsCreateRequestParams {
     pub location_id: Option<String>,
 }
 
@@ -5500,7 +5872,7 @@ pub struct WebhooksListDeliveriesParams {
 pub struct EventsListParams {
     pub limit: Option<i64>,
     pub cursor: Option<String>,
-    /// One of `order.created`, `order.updated`, `order.overdue`, `order_intake.updated`, `product.created`, `product.updated`, `product.deleted`, `product.stock_changed`, `booking.created`, `booking.updated`, `class_session.created`, `class_session.updated`, `enrollment.created`, `enrollment.updated`, `enrollment.waitlist_offered`, `membership.created`, `membership.updated`, `membership.payment_due`, `membership.payment_paid`, `membership.expired`, `membership.plan_change_requested`, `membership.renewal_requested`, `check_in.created`, `work_order.created`, `work_order.updated`, `asset.created`, `asset.updated`, `service.created`, `service.updated`, `professional.created`, `professional.updated`, `block.created`, `block.deleted`, `customer.created`, `customer.updated`, `conversation.handoff_requested`, `conversation.resolved`, `message.received`, `survey.responded`, `payment.created`, `payment.paid`, `payment.failed`, `payment.expired`, `payment.canceled`, `payment.refunded`, `payment.review_required`, `payment.disputed`, `invoice.issued`, `credit_note.issued`.
+    /// One of `order.created`, `order.updated`, `order.overdue`, `order_intake.updated`, `product.created`, `product.updated`, `product.deleted`, `product.stock_changed`, `booking.created`, `booking.updated`, `class_session.created`, `class_session.updated`, `enrollment.created`, `enrollment.updated`, `enrollment.waitlist_offered`, `membership.created`, `membership.updated`, `membership.payment_due`, `membership.payment_paid`, `membership.expired`, `membership.plan_change_requested`, `membership.renewal_requested`, `check_in.created`, `work_order.created`, `work_order.updated`, `asset.created`, `asset.updated`, `service.created`, `service.updated`, `professional.created`, `professional.updated`, `block.created`, `block.deleted`, `customer.created`, `customer.updated`, `record.completed`, `conversation.handoff_requested`, `conversation.resolved`, `message.received`, `survey.responded`, `payment.created`, `payment.paid`, `payment.failed`, `payment.expired`, `payment.canceled`, `payment.refunded`, `payment.review_required`, `payment.disputed`, `invoice.issued`, `credit_note.issued`.
     pub r#type: Option<String>,
 }
 
@@ -5840,6 +6212,73 @@ impl CustomersResource<'_> {
     }
 }
 
+/// `wonkka.records()`.
+#[derive(Debug, Clone, Copy)]
+pub struct RecordsResource<'a>(&'a Wonkka);
+
+impl RecordsResource<'_> {
+    /// List record types.
+    pub fn list_types(&self, params: &RecordsListTypesParams) -> Result<RecordTypeList, Error> {
+        let path = "/record-types";
+        let mut query = Query::default();
+        query.push("limit", &params.limit);
+        query.push("cursor", &params.cursor);
+        query.push("location_id", &params.location_id);
+        self.0.send("GET", path, query, NO_BODY)
+    }
+
+    /// Retrieve how a customer stands with their records.
+    pub fn retrieve_customer_standing(
+        &self,
+        id: &str,
+        params: &RecordsRetrieveCustomerStandingParams,
+    ) -> Result<CustomerRecordStanding, Error> {
+        let path = format!("/customers/{}/record-standing", segment(id)?);
+        let mut query = Query::default();
+        query.push("location_id", &params.location_id);
+        query.push("attendee_name", &params.attendee_name);
+        self.0.send("GET", &path, query, NO_BODY)
+    }
+
+    /// List a customer's records.
+    pub fn list_customer(
+        &self,
+        id: &str,
+        params: &RecordsListCustomerParams,
+    ) -> Result<CustomerRecordList, Error> {
+        let path = format!("/customers/{}/records", segment(id)?);
+        let mut query = Query::default();
+        query.push("limit", &params.limit);
+        query.push("cursor", &params.cursor);
+        query.push("location_id", &params.location_id);
+        query.push("record_type_id", &params.record_type_id);
+        self.0.send("GET", &path, query, NO_BODY)
+    }
+
+    /// Ask a customer for a record.
+    pub fn create_request(
+        &self,
+        body: &RecordRequestCreate,
+        params: &RecordsCreateRequestParams,
+    ) -> Result<RecordRequest, Error> {
+        let path = "/record-requests";
+        let mut query = Query::default();
+        query.push("location_id", &params.location_id);
+        self.0.send("POST", path, query, Some(body))
+    }
+
+    /// Cancel a record request.
+    pub fn cancel_request(
+        &self,
+        id: &str,
+        body: &CancelRecordRequestBody,
+    ) -> Result<RecordRequest, Error> {
+        let path = format!("/record-requests/{}/cancel", segment(id)?);
+        let query = Query::default();
+        self.0.send("POST", &path, query, Some(body))
+    }
+}
+
 /// `wonkka.conversations()`.
 #[derive(Debug, Clone, Copy)]
 pub struct ConversationsResource<'a>(&'a Wonkka);
@@ -6156,6 +6595,24 @@ impl BookingsResource<'_> {
         let mut query = Query::default();
         query.push("location_id", &params.location_id);
         self.0.send("POST", path, query, Some(body))
+    }
+
+    /// Preview repeating a booking.
+    pub fn preview_repeat(
+        &self,
+        id: &str,
+        body: &BookingRepeatPreviewCreate,
+    ) -> Result<BookingRepeatPreview, Error> {
+        let path = format!("/bookings/{}/repeat/preview", segment(id)?);
+        let query = Query::default();
+        self.0.send("POST", &path, query, Some(body))
+    }
+
+    /// Repeat a booking.
+    pub fn repeat(&self, id: &str, body: &BookingRepeatCreate) -> Result<BookingRepeat, Error> {
+        let path = format!("/bookings/{}/repeat", segment(id)?);
+        let query = Query::default();
+        self.0.send("POST", &path, query, Some(body))
     }
 
     /// Reschedule a booking.
@@ -7092,6 +7549,11 @@ impl Wonkka {
         CustomersResource(self)
     }
 
+    /// List record types. Retrieve how a customer stands with their records. List a customer's records. Ask a customer for a record. Cancel a record request.
+    pub fn records(&self) -> RecordsResource<'_> {
+        RecordsResource(self)
+    }
+
     /// List conversations. Retrieve a conversation. List a conversation's messages. Send a message. Take a conversation. Give a conversation back. Resolve a conversation.
     pub fn conversations(&self) -> ConversationsResource<'_> {
         ConversationsResource(self)
@@ -7112,7 +7574,7 @@ impl Wonkka {
         OrdersResource(self)
     }
 
-    /// List bookings. Retrieve a booking. Create a booking. Cancel a booking. Create several bookings. Reschedule a booking. Mark a booking's attendance. Retrieve the booking rules. List blocks. Create a block. Delete a block. List hours changes. Create an hours change. Delete an hours change. List services. Retrieve a service. Sync services. Retrieve a service's free times. List professionals. Retrieve a professional. Record a booking's payment collected elsewhere.
+    /// List bookings. Retrieve a booking. Create a booking. Cancel a booking. Create several bookings. Preview repeating a booking. Repeat a booking. Reschedule a booking. Mark a booking's attendance. Retrieve the booking rules. List blocks. Create a block. Delete a block. List hours changes. Create an hours change. Delete an hours change. List services. Retrieve a service. Sync services. Retrieve a service's free times. List professionals. Retrieve a professional. Record a booking's payment collected elsewhere.
     pub fn bookings(&self) -> BookingsResource<'_> {
         BookingsResource(self)
     }
