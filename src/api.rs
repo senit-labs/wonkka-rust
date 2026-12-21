@@ -278,6 +278,8 @@ pub struct AssistantKnowledge {
     pub product_choice: String,
     /// The questions customers ask most, each answered.
     pub faqs: Vec<AssistantKnowledgeFaqsItem>,
+    /// Topics the assistant always passes to a person instead of answering, from a closed list. `discount_request`: the customer asks for a discount or a better price. `refund_or_return`: a refund, a return or an exchange. `payment_problem`: a payment that failed, was charged twice or did not arrive. `large_order`: buying wholesale or a large quantity. `custom_quote`: a quote for an event, a group or something not in the catalog. `health_question`: a health or medical question, or whether a treatment suits them. `job_or_supplier`: working at the business, selling to it or offering a partnership. One of `discount_request`, `refund_or_return`, `payment_problem`, `large_order`, `custom_quote`, `health_question`, `job_or_supplier`.
+    pub handoff_topics: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -317,6 +319,9 @@ pub struct AssistantKnowledgeWrite {
     /// The whole list of frequent questions: it replaces the one there was.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub faqs: Option<Vec<AssistantKnowledgeWriteFaqsItem>>,
+    /// Topics the assistant always passes to a person instead of answering, from a closed list. `discount_request`: the customer asks for a discount or a better price. `refund_or_return`: a refund, a return or an exchange. `payment_problem`: a payment that failed, was charged twice or did not arrive. `large_order`: buying wholesale or a large quantity. `custom_quote`: a quote for an event, a group or something not in the catalog. `health_question`: a health or medical question, or whether a treatment suits them. `job_or_supplier`: working at the business, selling to it or offering a partnership. The list replaces the one there was; send it empty to pass none. One of `discount_request`, `refund_or_return`, `payment_problem`, `large_order`, `custom_quote`, `health_question`, `job_or_supplier`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub handoff_topics: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1121,6 +1126,8 @@ pub struct ClassService {
     pub object: String,
     pub location_id: String,
     pub name: String,
+    /// Other names customers use for it; the WhatsApp assistant understands them and its search finds it by them. Up to 8, 40 characters each.
+    pub alternate_names: Vec<String>,
     pub description: Option<String>,
     pub duration_minutes: Option<i64>,
     /// How many people a session takes, unless one says otherwise.
@@ -2047,7 +2054,7 @@ pub struct ErrorIssuesItem {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ErrorBody {
-    /// A stable identifier for the error. Branch on this, never on `message`. One of `auth.missing_key`, `auth.invalid_key`, `auth.revoked_key`, `auth.expired_key`, `auth.invalid_token`, `auth.insufficient_scope`, `location.required`, `location.not_found`, `location.forbidden`, `product.not_found`, `product.cannot_delete`, `product.stock_not_counted`, `product.stock_out_of_range`, `product_option.rejected`, `advanced_catalog.required`, `discount_code.rejected`, `order.undo_expired`, `order.cannot_reschedule`, `order.cannot_delay`, `order.not_found`, `booking.rejected`, `booking.cannot_cancel`, `booking.cannot_reschedule`, `booking.attendance_rejected`, `professional.not_found`, `block.not_found`, `block.rejected`, `hours_change.not_found`, `hours_change.rejected`, `bookings.not_enabled`, `service.not_found`, `class.not_found`, `enrollment.not_found`, `gift_card.not_found`, `gift_card.rejected`, `membership.not_found`, `enrollment.rejected`, `enrollment.cannot_cancel`, `classes.not_enabled`, `membership.rejected`, `membership.cannot_cancel`, `work_orders.not_enabled`, `work_order.not_found`, `work_order.rejected`, `work_order.stale`, `work_order.payment_rejected`, `work_order_item.not_found`, `work_order_stage.not_found`, `asset.not_found`, `asset.rejected`, `memberships.not_enabled`, `membership.cannot_pause`, `membership.cannot_resume`, `membership.cannot_renew`, `membership.schedule_rejected`, `membership.benefit_rejected`, `class.cannot_cancel`, `enrollment.cannot_move`, `enrollment.attendance_rejected`, `records.not_enabled`, `record_type.not_found`, `record_request.not_found`, `record_request.rejected`, `access.not_enabled`, `access_check.not_found`, `check_in.rejected`, `booking.not_found`, `order.cannot_move`, `order.changed`, `order.rejected`, `order.cannot_change`, `order.payment_rejected`, `payments.not_enabled`, `api_key.owner_missing`, `webhook.invalid_url`, `webhook_endpoint.not_found`, `webhook_endpoint.limit_reached`, `webhook_endpoint.disabled`, `webhook_delivery.not_found`, `webhook_delivery.already_delivered`, `webhook_delivery.in_progress`, `quote.not_found`, `payment.not_found`, `payment.rejected`, `booking.payment_rejected`, `enrollment.payment_rejected`, `live_charge.not_found`, `live_charge.rejected`, `refund.not_found`, `refund.rejected`, `dispute.not_found`, `membership.coupon_rejected`, `invoice.not_found`, `customer.not_found`, `customer.phone_taken`, `customer.document_taken`, `customer.identity_conflict`, `conversation.not_found`, `conversations.not_available`, `conversation.window_closed`, `conversation.held_by_other`, `conversation.send_failed`, `conversation.rejected`, `commerce.not_enabled`, `counter.not_enabled`, `cash_shift.not_found`, `option_answer.not_found`, `request.invalid`, `request.invalid_json`, `request.unsupported_media_type`, `request.too_large`, `request.invalid_cursor`, `request.not_found`, `request.method_not_allowed`, `idempotency.invalid_key`, `idempotency.key_reused`, `idempotency.in_progress`, `rate_limit.exceeded`, `server.error`.
+    /// A stable identifier for the error. Branch on this, never on `message`. One of `auth.missing_key`, `auth.invalid_key`, `auth.revoked_key`, `auth.expired_key`, `auth.invalid_token`, `auth.insufficient_scope`, `location.required`, `location.not_found`, `location.forbidden`, `product.not_found`, `product.cannot_delete`, `product.stock_not_counted`, `product.stock_out_of_range`, `product_option.rejected`, `advanced_catalog.required`, `discount_code.rejected`, `order.undo_expired`, `order.cannot_reschedule`, `order.cannot_delay`, `order.not_found`, `booking.rejected`, `booking.cannot_cancel`, `booking.cannot_reschedule`, `booking.attendance_rejected`, `professional.not_found`, `block.not_found`, `block.rejected`, `assistant_knowledge.rejected`, `hours_change.not_found`, `hours_change.rejected`, `bookings.not_enabled`, `service.not_found`, `class.not_found`, `enrollment.not_found`, `gift_card.not_found`, `gift_card.rejected`, `membership.not_found`, `enrollment.rejected`, `enrollment.cannot_cancel`, `classes.not_enabled`, `membership.rejected`, `membership.cannot_cancel`, `work_orders.not_enabled`, `work_order.not_found`, `work_order.rejected`, `work_order.stale`, `work_order.payment_rejected`, `work_order_item.not_found`, `work_order_stage.not_found`, `asset.not_found`, `asset.rejected`, `memberships.not_enabled`, `membership.cannot_pause`, `membership.cannot_resume`, `membership.cannot_renew`, `membership.schedule_rejected`, `membership.benefit_rejected`, `class.cannot_cancel`, `enrollment.cannot_move`, `enrollment.attendance_rejected`, `records.not_enabled`, `record_type.not_found`, `record_request.not_found`, `record_request.rejected`, `access.not_enabled`, `access_check.not_found`, `check_in.rejected`, `booking.not_found`, `order.cannot_move`, `order.changed`, `order.rejected`, `order.cannot_change`, `order.payment_rejected`, `payments.not_enabled`, `api_key.owner_missing`, `webhook.invalid_url`, `webhook_endpoint.not_found`, `webhook_endpoint.limit_reached`, `webhook_endpoint.disabled`, `webhook_delivery.not_found`, `webhook_delivery.already_delivered`, `webhook_delivery.in_progress`, `quote.not_found`, `payment.not_found`, `payment.rejected`, `booking.payment_rejected`, `enrollment.payment_rejected`, `live_charge.not_found`, `live_charge.rejected`, `refund.not_found`, `refund.rejected`, `dispute.not_found`, `membership.coupon_rejected`, `invoice.not_found`, `customer.not_found`, `customer.phone_taken`, `customer.document_taken`, `customer.identity_conflict`, `conversation.not_found`, `conversations.not_available`, `conversation.window_closed`, `conversation.held_by_other`, `conversation.send_failed`, `conversation.rejected`, `commerce.not_enabled`, `counter.not_enabled`, `cash_shift.not_found`, `option_answer.not_found`, `request.invalid`, `request.invalid_json`, `request.unsupported_media_type`, `request.too_large`, `request.invalid_cursor`, `request.not_found`, `request.method_not_allowed`, `idempotency.invalid_key`, `idempotency.key_reused`, `idempotency.in_progress`, `rate_limit.exceeded`, `server.error`.
     pub code: String,
     /// What went wrong and how to fix it, for a developer.
     pub message: String,
@@ -3751,6 +3758,8 @@ pub struct Product {
     /// Your own code for the product (its SKU). Unique in the location. Use it to address the product as `ext:<external_id>`.
     pub external_id: Option<String>,
     pub name: String,
+    /// Other names customers use for it; the WhatsApp assistant understands them and its search finds it by them. Up to 8, 40 characters each.
+    pub alternate_names: Vec<String>,
     pub description: Option<String>,
     /// A public link to the product's photo, as customers get it on WhatsApp. It changes when the photo does. Null when it has none.
     pub image_url: Option<String>,
@@ -4025,6 +4034,9 @@ pub struct ProductWrite {
     /// Required to create a product.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Other names customers use for it; the WhatsApp assistant understands them and its search finds it by them. Up to 8, 40 characters each. The list replaces the one stored, without repeats or the name itself; send it empty to clear them. Left out, they stay as they are.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alternate_names: Option<Vec<String>>,
     /// The list price, in the minor unit. Required to create a product.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price: Option<ProductWritePrice>,
@@ -4091,6 +4103,8 @@ pub struct Professional {
     pub object: String,
     pub location_id: String,
     pub name: String,
+    /// Other names customers call this person by; the WhatsApp assistant understands them and its search finds the person by any of them. Up to 8, 40 characters each.
+    pub alternate_names: Vec<String>,
     /// Their photo, when they have one.
     pub avatar_url: Option<String>,
     /// `active` takes bookings; `inactive` is on leave and takes none for now; `archived` no longer works there. One of `active`, `inactive`, `archived`.
@@ -4461,6 +4475,8 @@ pub struct Service {
     /// An appointment with the business, or something it rents out by the hour. One of `appointment`, `rental`.
     pub kind: String,
     pub name: String,
+    /// Other names customers use for it; the WhatsApp assistant understands them and its search finds it by them. Up to 8, 40 characters each.
+    pub alternate_names: Vec<String>,
     /// Whether customers can book it now: false once it is switched off or left without a price. Lists return only bookable services; an event's data may carry one that is not.
     pub bookable: bool,
     pub description: Option<String>,
@@ -4583,6 +4599,9 @@ pub struct ServiceWrite {
     /// Required to create a service.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Other names customers use for it; the WhatsApp assistant understands them and its search finds it by them. Up to 8, 40 characters each. The list replaces the one stored, without repeats or the name itself; send it empty to clear them. Left out, they stay as they are.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alternate_names: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// How long a booking of it lasts. Required to create a service.
