@@ -372,6 +372,8 @@ pub struct Availability {
     /// The location's time zone, which `date` is read in.
     pub timezone: String,
     pub slots: Vec<AvailabilitySlotsItem>,
+    /// For a rental by dates, the period `rental_starts` counts and prices: the one asked for, or the rental's own. What `POST /bookings` takes as `stay_unit`. Null for a service booked by the hour. One of `day`, `night`, `week`, `half_month`, `month`.
+    pub stay_unit: Option<String>,
     /// For a rental by dates (the service's `rental_terms`), the dates it can start on; its `slots` are empty. Lengths go up to 30 unless its minimum or the `stay_units` asked for is longer. Null for a service booked by the hour.
     pub rental_starts: Option<Vec<AvailabilityRentalStartsItem>>,
 }
@@ -579,12 +581,15 @@ pub struct BookingCreate {
     pub service_id: String,
     /// When it starts, in ISO 8601. For a rental by dates, any time of the date it starts on, in the location's time zone: its hours are the rental's own.
     pub starts_at: String,
-    /// When it ends. Left out, the service's own duration decides. Not read when `stay_units` is sent.
+    /// When it ends. Left out, the service's own duration decides. Not read when `stay_units` is sent. For a rental by dates, any time of the date it ends on: without `stay_unit`, the booking takes the cheapest of the periods it is sold by that goes exactly from one date to the other.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ends_at: Option<String>,
-    /// How many periods, for a rental sold that way (the service's `rental_terms`). Left out, they are counted from `starts_at` to `ends_at` and, without an end, it is the fewest the rental takes. Sent for anything else, the booking is refused.
+    /// How many periods of `stay_unit`, for a rental by dates (the service's `rental_terms`). Left out, they are counted from `starts_at` to `ends_at` and, without an end, it is the fewest the rental takes. Sent for anything else, the booking is refused.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stay_units: Option<i64>,
+    /// Which of the periods the rental is sold by: the `unit` of its `rental_terms` or of one in `other_rates`, at that one's price. Left out, it is the rental's own `unit`, or the cheapest that fits when only `ends_at` is sent. Any other, or one sent for a service not rented by dates, is refused. One of `day`, `night`, `week`, `half_month`, `month`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stay_unit: Option<String>,
     /// Who attends it. Required when the service needs a professional.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub professional_id: Option<String>,
@@ -4453,7 +4458,7 @@ impl Page for RefundList {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RentalExtend {
-    /// How many periods to add, for a rental sold that way. Send this or `ends_at`.
+    /// How many periods to add, of the kind it was booked by (its `stay_unit`), for a rental sold that way. Send this or `ends_at`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub added_units: Option<i64>,
     /// When it ends now, in ISO 8601: one of the ends `GET /bookings/{id}/extension` lists. The end the booking already has changes nothing, so sending this again is safe.
@@ -4488,6 +4493,46 @@ pub struct RentalExtension {
     pub options: Vec<RentalExtensionOptionsItem>,
 }
 
+/// Another period a rental is sold by, at its own price.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RentalRate {
+    /// What one period of this rate is. Neither the rental's own `unit` nor another rate's. One of `day`, `night`, `week`, `half_month`, `month`.
+    pub unit: String,
+    pub price: Money,
+    /// The fewest periods it is rented for.
+    pub min_units: i64,
+    /// The most periods it is rented for; null: no limit of its own, up to 90 days or nights, 52 weeks, 24 half months or 12 months.
+    pub max_units: Option<i64>,
+}
+
+/// What one period of this rate costs, in the minor unit.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RentalRateWritePrice {
+    pub amount: i64,
+    /// Must be the workspace's currency.
+    pub currency: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RentalRateWrite {
+    /// What one period of this rate is. Neither the rental's own `unit` nor another rate's. One of `day`, `night`, `week`, `half_month`, `month`.
+    pub unit: String,
+    /// What one period of this rate costs, in the minor unit.
+    pub price: RentalRateWritePrice,
+    /// The fewest periods it is rented for. Left out, 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_units: Option<i64>,
+    /// The most periods it is rented for. Left out or null, no limit of its own: up to 90 days or nights, 52 weeks, 24 half months or 12 months.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::nullable"
+    )]
+    pub max_units: Option<Option<i64>>,
+}
+
 /// How a rental sold by dates works.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -4504,6 +4549,8 @@ pub struct RentalTerms {
     pub max_units: Option<i64>,
     /// Whether it only starts and ends while the location is open.
     pub within_hours: bool,
+    /// The other periods it is sold by, each at its own price; empty when it is sold only by its `unit`.
+    pub other_rates: Vec<RentalRate>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -4527,6 +4574,9 @@ pub struct RentalTermsWrite {
     /// Whether it only starts and ends while the location is open. `false` for a place that takes guests on a day its desk is closed. Left out, `true`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub within_hours: Option<bool>,
+    /// The other periods it is sold by, each at its own price: a bed by the night that is also rented by the week and by the month. They share its hours and its units. The list replaces the saved one, and an empty one removes them. Left out, the saved ones stay, except one with the `unit` you send as the rental's own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub other_rates: Option<Vec<RentalRateWrite>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -4596,7 +4646,7 @@ pub struct Service {
     pub duration_minutes: Option<i64>,
     /// Set when it is rented by dates: it is booked by dates (`rental_starts` of its availability, `stay_units` of a booking) and not by the hour. Null for an appointment or a rental by the hour.
     pub rental_terms: Option<RentalTerms>,
-    /// What it costs. With `rental_terms`, what one period costs.
+    /// What it costs. With `rental_terms`, what one period of its `unit` costs; the ones in `other_rates` have their own price.
     pub price: Option<Money>,
     /// The next list price the business scheduled, which a booking for that day or later already pays. Null when none is scheduled.
     pub scheduled_price: Option<ServiceScheduledPrice>,
@@ -4671,7 +4721,7 @@ pub struct ServiceSyncResult {
     pub detail: Option<String>,
 }
 
-/// The list price, in the minor unit. Required to create a service. With `rental_terms`, it is the price of one period.
+/// The list price, in the minor unit. Required to create a service. With `rental_terms`, it is the price of one period of its `unit`; the ones in `other_rates` have their own.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ServiceWritePrice {
@@ -4719,10 +4769,10 @@ pub struct ServiceWrite {
     /// How long a booking of it lasts. Required to create a service. A rental by dates (`rental_terms`) does not need it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_minutes: Option<i64>,
-    /// The list price, in the minor unit. Required to create a service. With `rental_terms`, it is the price of one period.
+    /// The list price, in the minor unit. Required to create a service. With `rental_terms`, it is the price of one period of its `unit`; the ones in `other_rates` have their own.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price: Option<ServiceWritePrice>,
-    /// Set to rent it by dates instead of by the hour: a cabin, a car. The object replaces the terms the rental had. `null` goes back to renting it by the hour and needs `duration_minutes`. Left out, nothing changes. Bookings already made stay as they are.
+    /// Set to rent it by dates instead of by the hour: a cabin, a car. The object replaces the terms the rental had, except `other_rates`, which stay when they are left out. `null` goes back to renting it by the hour and needs `duration_minutes`. Left out, nothing changes. Bookings already made stay as they are.
     #[serde(
         skip_serializing_if = "Option::is_none",
         deserialize_with = "crate::nullable"
@@ -5771,6 +5821,8 @@ pub struct BookingsRetrieveServiceAvailabilityParams {
     pub date_to: Option<String>,
     pub professional_id: Option<String>,
     pub stay_units: Option<i64>,
+    /// One of `day`, `night`, `week`, `half_month`, `month`.
+    pub stay_unit: Option<String>,
 }
 
 /// The query of `bookings().list_professionals`.
@@ -6904,6 +6956,7 @@ impl BookingsResource<'_> {
         query.push("date_to", &params.date_to);
         query.push("professional_id", &params.professional_id);
         query.push("stay_units", &params.stay_units);
+        query.push("stay_unit", &params.stay_unit);
         self.0.send("GET", &path, query, NO_BODY)
     }
 

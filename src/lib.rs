@@ -38,7 +38,7 @@ pub const DEFAULT_BASE_URL: &str = "https://api.wonkka.app/v1";
 pub const DEFAULT_WEBHOOK_TOLERANCE_SECS: u64 = 300;
 
 /// The SDK's version, as in `Cargo.toml`. The `User-Agent` carries it.
-pub const VERSION: &str = "1.4.0";
+pub const VERSION: &str = "1.5.0";
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 const DEFAULT_MAX_RETRIES: u32 = 2;
