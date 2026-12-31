@@ -494,6 +494,16 @@ pub struct BookingCustomer {
     pub phone: Option<String>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BookingVisit {
+    pub address: String,
+    /// How to find or enter it: the floor, the doorbell.
+    pub details: Option<String>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+}
+
 /// A time a customer reserved.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -526,6 +536,8 @@ pub struct Booking {
     pub customer: Option<BookingCustomer>,
     /// Who comes, when it is not the customer who booked.
     pub attendee_name: Option<String>,
+    /// Where the business goes, for a service it gives at the customer's address. Null when the customer comes to the business.
+    pub visit: Option<BookingVisit>,
     /// Whether the customer came, as the team marked it once the time started. Null while nobody said: it is not a no-show by default. One of `attended`, `no_show`.
     pub attendance: Option<String>,
     /// When the customer confirmed they are coming, from a reminder. Null until they do, and again when the booking moves to another time.
@@ -567,6 +579,20 @@ pub struct BookingCancel {
     pub notify_customer: Option<bool>,
 }
 
+/// Where the business goes. Required when the service's `place` is `customer`, and not read for any other. The zones the business serves bind only what customers book on their own, so check them before booking.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BookingCreateVisit {
+    pub address: String,
+    /// How to find or enter it: the floor, the doorbell.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub details: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub latitude: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub longitude: Option<f64>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BookingCreate {
@@ -579,6 +605,9 @@ pub struct BookingCreate {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attendee_name: Option<String>,
     pub service_id: String,
+    /// Where the business goes. Required when the service's `place` is `customer`, and not read for any other. The zones the business serves bind only what customers book on their own, so check them before booking.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub visit: Option<BookingCreateVisit>,
     /// When it starts, in ISO 8601. For a rental by dates, any time of the date it starts on, in the location's time zone: its hours are the rental's own.
     pub starts_at: String,
     /// When it ends. Left out, the service's own duration decides. Not read when `stay_units` is sent. For a rental by dates, any time of the date it ends on: without `stay_unit`, the booking takes the cheapest of the periods it is sold by that goes exactly from one date to the other.
@@ -4880,6 +4909,8 @@ pub struct Service {
     pub name: String,
     /// Other names customers use for it; the WhatsApp assistant understands them and its search finds it by them. Up to 8, 40 characters each.
     pub alternate_names: Vec<String>,
+    /// Where it is given: `business`, the customer comes; `customer`, the business goes to the customer's address, which `createBooking` then asks for in `visit`. One of `business`, `customer`.
+    pub place: String,
     /// Whether customers can book it now: false once it is switched off or left without a price. Lists return only bookable services; an event's data may carry one that is not.
     pub bookable: bool,
     pub description: Option<String>,
@@ -5752,7 +5783,7 @@ pub struct WebhookTest {
 pub struct WorkOrderStage {
     pub id: String,
     pub name: String,
-    /// One of `received`, `diagnosis`, `quote`, `in_progress`, `waiting`, `ready`, `delivered`, `canceled`.
+    /// One of `requested`, `received`, `diagnosis`, `quote`, `in_progress`, `waiting`, `ready`, `delivered`, `canceled`.
     pub kind: String,
 }
 
@@ -5815,7 +5846,7 @@ pub struct WorkOrder {
     pub revision: i64,
     pub customer: WorkOrderCustomer,
     pub asset: WorkOrderAsset,
-    /// The drop-off booking, when there was one.
+    /// The booking it came with: the drop-off, or the visit to the customer.
     pub booking_id: Option<String>,
     /// The asset's reading at this visit.
     pub reading: Option<i64>,
